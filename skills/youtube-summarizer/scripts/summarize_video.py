@@ -13,6 +13,8 @@ Subcommands:
 """
 import argparse
 import concurrent.futures
+import csv
+import ctypes
 import glob
 import json
 import os
@@ -22,6 +24,7 @@ import site
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -623,6 +626,174 @@ def clip_video_lossless(video_path, start_ts, end_ts, output_mp4):
     return output_mp4
 
 
+class ResourceMonitor:
+    """Background system telemetry sampler (CPU, RAM, GPU, temperature) -> CSV."""
+
+    def __init__(self, csv_path, interval=2.0):
+        self.csv_path = os.path.abspath(csv_path)
+        self.interval = max(0.5, float(interval))
+        self._stop = threading.Event()
+        self._thread = None
+        self._prev_cpu_times = None
+        self._samples = []
+        self._psutil = None
+        try:
+            import psutil
+            self._psutil = psutil
+            self._psutil.cpu_percent(interval=None)
+        except Exception:
+            pass
+
+    def _read_cpu_ram_windows(self):
+        cpu_pct = ""
+        ram_used_gb = ""
+        ram_total_gb = ""
+        ram_pct = ""
+        try:
+            class MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+            mem = MEMORYSTATUSEX()
+            mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+                total = mem.ullTotalPhys / (1024 ** 3)
+                used = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024 ** 3)
+                ram_used_gb = round(used, 2)
+                ram_total_gb = round(total, 2)
+                ram_pct = round(float(mem.dwMemoryLoad), 1)
+        except Exception:
+            pass
+
+        try:
+            class FILETIME(ctypes.Structure):
+                _fields_ = [("dwLowDateTime", ctypes.c_ulong), ("dwHighDateTime", ctypes.c_ulong)]
+            idle, kernel, user = FILETIME(), FILETIME(), FILETIME()
+            if ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+                def _to_int(ft):
+                    return (ft.dwHighDateTime << 32) | ft.dwLowDateTime
+                cur = (_to_int(idle), _to_int(kernel), _to_int(user))
+                if self._prev_cpu_times is not None:
+                    d_idle = cur[0] - self._prev_cpu_times[0]
+                    d_total = (cur[1] - self._prev_cpu_times[1]) + (cur[2] - self._prev_cpu_times[2])
+                    if d_total > 0:
+                        cpu_pct = round(max(0.0, min(100.0, (1.0 - d_idle / d_total) * 100.0)), 1)
+                self._prev_cpu_times = cur
+        except Exception:
+            pass
+        return cpu_pct, ram_used_gb, ram_total_gb, ram_pct
+
+    def _read_cpu_ram(self):
+        if self._psutil is not None:
+            try:
+                cpu_pct = round(self._psutil.cpu_percent(interval=None), 1)
+                vm = self._psutil.virtual_memory()
+                return cpu_pct, round(vm.used / (1024 ** 3), 2), round(vm.total / (1024 ** 3), 2), round(vm.percent, 1)
+            except Exception:
+                pass
+        if os.name == "nt":
+            return self._read_cpu_ram_windows()
+        return "", "", "", ""
+
+    def _read_gpu(self):
+        try:
+            res = subprocess.run(
+                ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu",
+                 "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=2,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                parts = [p.strip() for p in res.stdout.strip().splitlines()[0].split(",")]
+                if len(parts) >= 4:
+                    return (
+                        round(float(parts[0]), 1),
+                        round(float(parts[1]), 1),
+                        round(float(parts[2]), 1),
+                        round(float(parts[3]), 1),
+                    )
+        except Exception:
+            pass
+        return "", "", "", ""
+
+    def _read_cpu_temp(self):
+        if self._psutil is not None and hasattr(self._psutil, "sensors_temperatures"):
+            try:
+                temps = self._psutil.sensors_temperatures() or {}
+                for key in ("coretemp", "k10temp", "cpu_thermal", "acpitz"):
+                    if key in temps and temps[key]:
+                        return round(temps[key][0].current, 1)
+            except Exception:
+                pass
+        return ""
+
+    def _run(self):
+        os.makedirs(os.path.dirname(self.csv_path), exist_ok=True)
+        t0 = time.time()
+        if os.name == "nt" and self._psutil is None:
+            # Prime Windows GetSystemTimes baseline
+            self._read_cpu_ram_windows()
+            time.sleep(0.2)
+
+        with open(self.csv_path, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f)
+            writer.writerow([
+                "timestamp", "elapsed_sec", "cpu_percent",
+                "ram_used_gb", "ram_total_gb", "ram_percent",
+                "gpu_util_percent", "gpu_mem_used_mb", "gpu_mem_total_mb",
+                "gpu_temp_c", "cpu_temp_c",
+            ])
+            while not self._stop.is_set():
+                now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+                elapsed = round(time.time() - t0, 1)
+                cpu_pct, ram_used, ram_total, ram_pct = self._read_cpu_ram()
+                gpu_util, gpu_mem_used, gpu_mem_total, gpu_temp = self._read_gpu()
+                cpu_temp = self._read_cpu_temp()
+                row = [
+                    now_str, elapsed, cpu_pct,
+                    ram_used, ram_total, ram_pct,
+                    gpu_util, gpu_mem_used, gpu_mem_total,
+                    gpu_temp, cpu_temp,
+                ]
+                writer.writerow(row)
+                f.flush()
+                self._samples.append(row)
+                self._stop.wait(self.interval)
+
+    def __enter__(self):
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+        if self._samples:
+            cpus = [r[2] for r in self._samples if isinstance(r[2], (int, float))]
+            rams = [r[5] for r in self._samples if isinstance(r[5], (int, float))]
+            gpus = [r[6] for r in self._samples if isinstance(r[6], (int, float))]
+            temps = [r[9] for r in self._samples if isinstance(r[9], (int, float))]
+            parts = []
+            if cpus:
+                parts.append(f"CPU avg/max={sum(cpus)/len(cpus):.1f}%/{max(cpus):.1f}%")
+            if rams:
+                parts.append(f"RAM max={max(rams):.1f}%")
+            if gpus:
+                parts.append(f"GPU avg/max={sum(gpus)/len(gpus):.1f}%/{max(gpus):.1f}%")
+            if temps:
+                parts.append(f"GPU Temp avg/max={sum(temps)/len(temps):.1f}/{max(temps):.1f}°C")
+            summary = " | ".join(parts)
+            print(f"Telemetry ({len(self._samples)} samples): {summary} -> {self.csv_path}")
+
+
 def export_pdf_via_chrome(html_path, output_pdf):
     candidates = [
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -668,6 +839,9 @@ def main():
     p_tr.add_argument("--chapters", "-c", help="Metadata JSON to auto-skip break chapters")
     p_tr.add_argument("--workers", "-w", type=int, default=4, help="FFmpeg fallback workers")
     p_tr.add_argument("--queue", "-q", type=int, default=25, help="FFmpeg fallback queue sec")
+    p_tr.add_argument("--monitor-csv", help="Save CPU/GPU/RAM/temp telemetry CSV (default: <srt_stem>_系統監控.csv)")
+    p_tr.add_argument("--monitor-interval", type=float, default=2.0, help="Telemetry sampling interval in seconds (default: 2.0)")
+    p_tr.add_argument("--no-monitor", action="store_true", help="Disable hardware telemetry CSV logging")
 
     p_ct = sub.add_parser("chapters-text", help="Group SRT by chapters and remove hallucination loops")
     p_ct.add_argument("srt")
@@ -707,20 +881,35 @@ def main():
     elif args.subcommand == "audio":
         extract_or_download_audio(args.source, args.output)
     elif args.subcommand == "transcribe":
-        if args.engine == "ffmpeg":
-            mpath = DEFAULT_GGML_MODEL if args.model == "auto" else args.model
-            transcribe_ffmpeg_parallel(args.media, args.output, mpath, args.language, args.workers, args.queue, args.chapters)
+        csv_path = None
+        if not args.no_monitor:
+            if args.monitor_csv:
+                csv_path = args.monitor_csv
+            else:
+                stem, _ = os.path.splitext(os.path.abspath(args.output))
+                csv_path = f"{stem}_系統監控.csv"
+
+        def _do_transcribe():
+            if args.engine == "ffmpeg":
+                mpath = DEFAULT_GGML_MODEL if args.model == "auto" else args.model
+                transcribe_ffmpeg_parallel(args.media, args.output, mpath, args.language, args.workers, args.queue, args.chapters)
+            else:
+                try:
+                    transcribe_faster_whisper(
+                        args.media, args.output, args.model, args.language,
+                        args.chapters, args.device, args.compute_type, args.batch_size,
+                    )
+                except Exception as e:
+                    if args.engine == "faster-whisper":
+                        raise
+                    print(f"faster-whisper failed ({e}); falling back to parallel FFmpeg Whisper...")
+                    transcribe_ffmpeg_parallel(args.media, args.output, DEFAULT_GGML_MODEL, args.language, args.workers, args.queue, args.chapters)
+
+        if csv_path:
+            with ResourceMonitor(csv_path, interval=args.monitor_interval):
+                _do_transcribe()
         else:
-            try:
-                transcribe_faster_whisper(
-                    args.media, args.output, args.model, args.language,
-                    args.chapters, args.device, args.compute_type, args.batch_size,
-                )
-            except Exception as e:
-                if args.engine == "faster-whisper":
-                    raise
-                print(f"faster-whisper failed ({e}); falling back to parallel FFmpeg Whisper...")
-                transcribe_ffmpeg_parallel(args.media, args.output, DEFAULT_GGML_MODEL, args.language, args.workers, args.queue, args.chapters)
+            _do_transcribe()
     elif args.subcommand == "chapters-text":
         export_chapters_text(args.srt, args.meta, args.output)
     elif args.subcommand == "frames":

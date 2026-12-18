@@ -5,6 +5,7 @@
 ## ✨ 工作流特色
 
 - **零暫存 WAV 直讀轉錄**：透過 `faster-whisper`（支援 NVIDIA CUDA `float16` 與 CPU `int8` 自動降級）直接從 `.mp4` 音軌串流分段轉錄，並自動跳過中場休息段。
+- **系統資源與溫度監控 CSV**：執行 `transcribe` 時自動於背景記錄 CPU%、RAM%、GPU%、VRAM 與溫度變化並存為 `*_系統監控.csv`（可用 `--no-monitor` 關閉或 `--monitor-csv` 自訂路徑）。
 - **智慧簡報擷取與無損剪輯**：使用 FFmpeg 偵測投影片切換與封面視窗擷取 `.png` 畫格，並可無損剪輯老師示範片段。
 - **結構化去除贅字與防幻覺Loop**：`chapters-text` 自動依影片章節分組、濾除口語贅字與 Whisper 重複迴圈。
 - **分離式標準化產出**：
