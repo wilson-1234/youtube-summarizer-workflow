@@ -181,11 +181,21 @@ class LocalLLM:
     def chat(self, system, user):
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         if self.backend == "ollama":
+            if self.model.lower().startswith("qwen3"):
+                # qwen3 的軟開關：雙重保險關閉思考模式（think:false 之外再加 /no_think）
+                msgs[-1]["content"] = user + "\n\n/no_think"
             out = self._post("/api/chat", {
                 "model": self.model, "messages": msgs, "stream": False, "think": False,
                 "options": {"temperature": self.temperature, "num_ctx": self.num_ctx},
             })
-            text = out.get("message", {}).get("content", "")
+            message = out.get("message", {})
+            text = message.get("content", "")
+            # 稽核只記數量，不記任何文字內容
+            self.audit["requests"][-1].update({
+                "eval_tokens": out.get("eval_count"),
+                "thinking_chars": len(message.get("thinking") or ""),
+                "content_chars": len(text),
+            })
         else:
             out = self._post("/v1/chat/completions", {
                 "model": self.model, "messages": msgs, "temperature": self.temperature, "stream": False,

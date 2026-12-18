@@ -19,7 +19,7 @@ $script = Join-Path $PSScriptRoot "skills\youtube-summarizer\scripts\local_summa
 if (-not (Test-Path $script)) { $script = Join-Path $PSScriptRoot "local_summarize.py" }
 $netLog = [IO.Path]::ChangeExtension($Output, $null).TrimEnd('.') + "_網路連線紀錄.csv"
 
-$pyArgs = @("`"$script`"", "--backend", $Backend)
+$pyArgs = @("-u", "`"$script`"", "--backend", $Backend)
 if ($Model) { $pyArgs += @("--model", $Model) }
 $pyArgs += @("notes", "`"$Transcript`"", "-o", "`"$Output`"")
 if ($Title) { $pyArgs += @("--title", "`"$Title`"") }
