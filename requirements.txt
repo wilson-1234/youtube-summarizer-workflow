@@ -1,0 +1,6 @@
+faster-whisper>=1.1.0
+yt-dlp>=2025.1.1
+pillow>=10.0.0
+pypdf>=5.0.0
+xhtml2pdf>=0.2.15
+numpy>=1.26.0

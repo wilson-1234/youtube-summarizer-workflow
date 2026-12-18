@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{title} — AI 精華筆記與逐字稿</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+        :root {{
+            --primary: #1a73e8;
+            --primary-dark: #0d47a1;
+            --primary-light: #e8f0fe;
+            --accent: #ea4335;
+            --accent-green: #34a853;
+            --accent-yellow: #fbbc04;
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --text: #1e293b;
+            --text-secondary: #64748b;
+            --border: #e2e8f0;
+            --border-light: #edf2f7;
+            --radius-md: 10px;
+            --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+            --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.07);
+            --shadow-lg: 0 12px 24px -4px rgba(0,0,0,0.08);
+        }}
+
+        * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+
+        body {{
+            font-family: 'Noto Sans TC', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.85;
+            font-size: 15px;
+            -webkit-font-smoothing: antialiased;
+        }}
+
+        @page {{
+            size: A4;
+            margin: 1.6cm 1.8cm;
+        }}
+
+        @media print {{
+            body {{ background: white !important; color: #000 !important; font-size: 10.5pt; line-height: 1.6; }}
+            .app-container {{ max-width: 100% !important; box-shadow: none !important; border: none !important; }}
+            .hero-header {{ background: white !important; color: #000 !important; border-bottom: 2px solid #1a73e8 !important; padding: 1.5rem 0 !important; }}
+            .hero-header h1 {{ color: #1a73e8 !important; font-size: 20pt !important; }}
+            .hero-header .subtitle, .hero-header .meta-bar {{ color: #475569 !important; }}
+            .badge-tag {{ border: 1px solid #cbd5e1 !important; color: #334155 !important; background: #f1f5f9 !important; }}
+            .toc-container {{ page-break-after: always; }}
+            .summary-card, .transcript-item, table {{ page-break-inside: avoid; box-shadow: none !important; border: 1px solid #cbd5e1 !important; }}
+            .no-print {{ display: none !important; }}
+            a {{ text-decoration: none !important; color: inherit !important; }}
+        }}
+
+        .app-container {{
+            max-width: 1000px;
+            margin: 0 auto;
+            background: var(--surface);
+            box-shadow: var(--shadow-lg);
+            min-height: 100vh;
+        }}
+
+        .hero-header {{
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #1e40af 100%);
+            color: white;
+            padding: 3.5rem 3.5rem 2.8rem;
+            position: relative;
+            overflow: hidden;
+        }}
+        .hero-badges {{ display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1.2rem; }}
+        .badge-tag {{
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(8px);
+            padding: 0.3rem 0.85rem;
+            border-radius: 20px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            color: #e2e8f0;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }}
+        .badge-tag.highlight {{ background: rgba(59, 130, 246, 0.35); color: #93c5fd; }}
+        .hero-header h1 {{ font-size: 2.2rem; font-weight: 900; line-height: 1.25; margin-bottom: 0.6rem; letter-spacing: -0.02em; }}
+        .hero-header .subtitle {{ font-size: 1.15rem; color: #cbd5e1; font-weight: 300; margin-bottom: 1.8rem; }}
+        .meta-bar {{
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            padding-top: 1.2rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            font-size: 0.88rem;
+            color: #94a3b8;
+        }}
+        .meta-item strong {{ color: #f1f5f9; margin-right: 0.3rem; }}
+        .meta-item a {{ color: #60a5fa; text-decoration: none; }}
+
+        .main-content {{ padding: 3rem 3.5rem; }}
+
+        .toc-container {{
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 1.6rem 2rem;
+            margin-bottom: 3rem;
+        }}
+        .toc-title {{ font-size: 1.05rem; font-weight: 700; color: var(--text); margin-bottom: 1rem; }}
+        .toc-list {{ list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.6rem 1.5rem; }}
+        .toc-list li {{ position: relative; padding-left: 1.2rem; font-size: 0.92rem; }}
+        .toc-list li::before {{ content: '•'; position: absolute; left: 0; color: var(--primary); font-weight: bold; font-size: 1.2rem; line-height: 1; }}
+        .toc-list a {{ color: #334155; text-decoration: none; }}
+        .toc-list a:hover {{ color: var(--primary); font-weight: 500; }}
+
+        .section-header {{
+            margin-top: 3.5rem;
+            margin-bottom: 1.8rem;
+            padding-bottom: 0.8rem;
+            border-bottom: 2px solid var(--border-light);
+        }}
+        .section-header:first-of-type {{ margin-top: 0; }}
+        .section-title {{ font-size: 1.55rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 0.6rem; }}
+
+        h3 {{ font-size: 1.25rem; font-weight: 700; color: #1e293b; margin: 1.6rem 0 0.8rem; }}
+        p {{ margin-bottom: 1.1rem; color: #334155; text-align: justify; }}
+
+        .summary-card {{
+            background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 1.8rem;
+            margin-bottom: 1.6rem;
+            box-shadow: var(--shadow-sm);
+        }}
+
+        .transcript-item {{
+            margin-bottom: 1.8rem;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            background: var(--surface);
+            overflow: hidden;
+            box-shadow: var(--shadow-sm);
+        }}
+        .transcript-header {{
+            background: #f8fafc;
+            padding: 0.8rem 1.4rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+        }}
+        .timestamp-badge {{
+            font-family: 'JetBrains Mono', monospace;
+            background: #eff6ff;
+            color: var(--primary);
+            font-weight: 700;
+            font-size: 0.85rem;
+            padding: 0.25rem 0.65rem;
+            border-radius: 6px;
+            border: 1px solid #bfdbfe;
+        }}
+        .transcript-topic {{ font-weight: 700; color: #1e293b; font-size: 0.98rem; }}
+        .transcript-body {{ padding: 1.4rem; font-size: 0.94rem; line-height: 1.85; color: #334155; }}
+
+        .app-footer {{
+            background: #0f172a;
+            color: #94a3b8;
+            padding: 2.5rem 3.5rem;
+            text-align: center;
+            font-size: 0.85rem;
+            border-top: 1px solid #1e293b;
+        }}
+        .app-footer a {{ color: #60a5fa; text-decoration: none; }}
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <header class="hero-header">
+            <div class="hero-badges">
+                <span class="badge-tag highlight">AI 影音精華筆記</span>
+                <span class="badge-tag">自動化逐字稿</span>
+                <span class="badge-tag">核心重點摘要</span>
+            </div>
+            <h1>{title}</h1>
+            <div class="subtitle">影音內容結構化整理 — 完整逐字稿與重點摘要筆記</div>
+            
+            <div class="meta-bar">
+                <div class="meta-item"><strong>主講/頻道：</strong>{uploader}</div>
+                <div class="meta-item"><strong>影片長度：</strong>{duration}</div>
+                <div class="meta-item"><strong>原始來源：</strong><a href="{video_url}" target="_blank">YouTube 影片連結</a></div>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <nav class="toc-container no-print">
+                <div class="toc-title">📑 筆記章節導覽</div>
+                <ul class="toc-list">
+                    <li><a href="#summary">一、影片核心重點摘要</a></li>
+                    <li><a href="#transcript">二、依時間戳分段逐字稿 (去除口語贅字)</a></li>
+                </ul>
+            </nav>
+
+            <section id="summary">
+                <div class="section-header">
+                    <h2 class="section-title">🎯 核心重點深入摘要</h2>
+                </div>
+                {summary_sections}
+            </section>
+
+            <section id="transcript" style="margin-top: 3.5rem;">
+                <div class="section-header">
+                    <h2 class="section-title">🎙️ 依時間戳分段逐字稿</h2>
+                </div>
+                {transcript_items}
+            </section>
+        </main>
+
+        <footer class="app-footer">
+            <p>由 <strong>youtube-summarizer</strong> 自動生成 | 影音來源：<a href="{video_url}" target="_blank">{title}</a></p>
+        </footer>
+    </div>
+</body>
+</html>
