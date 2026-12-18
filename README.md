@@ -16,6 +16,22 @@
 
 ---
 
+## 🔒 隱私模式：本機 LLM 整理筆記（逐字稿不出本機）
+
+實驗室或課堂錄音建議全程離線：轉錄用 faster-whisper（本機），筆記整理改用 `local_summarize.py` 呼叫本機 Ollama / LM Studio（只連 `127.0.0.1`）。
+
+```powershell
+ollama pull qwen3:4b   # 只需第一次下載模型
+python skills/youtube-summarizer/scripts/local_summarize.py check
+python skills/youtube-summarizer/scripts/local_summarize.py notes "transcript.srt" -o "notes.md" --title "課程標題"
+
+# 要錄影證明沒有外流：同時記錄所有網路連線並統計非本機連線數
+.\prove_offline.ps1 -Transcript "transcript.srt" -Output "notes.md"
+```
+證明方式詳見 `skills/youtube-summarizer/references/privacy-proof.md`。
+
+---
+
 ## 🛠️ 環境前置需求
 
 1. **Python 3.10+**

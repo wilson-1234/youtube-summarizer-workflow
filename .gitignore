@@ -23,3 +23,32 @@ scratch/
 output/
 .DS_Store
 Thumbs.db
+
+# 課程資料（隱私：不推上 GitHub）
+# 影片 / 音訊
+*.MTS
+*.mts
+*.mov
+*.m4a
+# 逐字稿與文字輸出（保留 requirements.txt）
+*.txt
+!requirements.txt
+# 筆記輸出（保留 repo 文件）
+*.md
+!README.md
+!AGENTS.md
+!SKILL.md
+!**/SKILL.md
+!skills/**/references/*.md
+*.html
+!skills/**/templates/*.html
+# 匯出檔與圖片
+*.pdf
+*.png
+*.jpg
+*.jpeg
+# 稽核 / 監控紀錄
+*_隱私稽核.json
+*_網路連線紀錄.csv
+*_系統監控.csv
+*_影片資訊.json

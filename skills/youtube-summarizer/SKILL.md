@@ -100,7 +100,18 @@ As soon as `transcribe` finishes, group the SRT by official chapters and automat
 python "<SKILL_DIR>/scripts/summarize_video.py" chapters-text "<OUTPUT_DIR>\<BaseSlug>_逐字稿.srt" --meta "<OUTPUT_DIR>\<BaseSlug>_影片資訊.json" --output "<SCRATCH>\chapters_transcript.txt"
 ```
 
-### Step 4: Synthesize Markdown Content & Polished Chapter Transcript JSON
+### Step 4A (Privacy Mode, default for lab / sensitive recordings): Local-LLM Notes — transcript never leaves this PC
+When the recording contains lab, class or student data, the agent must **NOT open, read or paste the transcript**. Generate the core notes with the local model (Ollama or LM Studio on `127.0.0.1` only) and keep content out of the agent's context:
+```bash
+python "<SKILL_DIR>/scripts/local_summarize.py" check
+python "<SKILL_DIR>/scripts/local_summarize.py" notes "<OUTPUT_DIR>\<BaseSlug>_逐字稿.srt" -o "<OUTPUT_DIR>\<BaseSlug>_重點筆記.md" --title "<Title>"
+# LM Studio instead of Ollama: add --backend lmstudio [--model <id>] before "notes"
+```
+- `local_summarize.py` refuses non-loopback hosts, blocks every non-local socket inside Python, ignores proxies, prints only counts (never content), and writes `<BaseSlug>_重點筆記_隱私稽核.json`.
+- For recorded proof, run `prove_offline.ps1 -Transcript <srt> -Output <md>` from the repo root: it logs every TCP connection of python/Ollama to `*_網路連線紀錄.csv` and reports how many were non-local (expected: 0). See `references/privacy-proof.md`.
+- Then go straight to Step 5 (`render_deliverables.py md`). Skip the cloud synthesis in Step 4 for these files.
+
+### Step 4: Synthesize Markdown Content & Polished Chapter Transcript JSON (cloud agent; public videos only)
 Write ONLY the content (no boilerplate HTML/CSS needed!):
 1. `<OUTPUT_DIR>\<BaseSlug>_重點筆記.md` (with Lightning Talks strictly as `題目 + 一句話總結重點`)
 2. `<OUTPUT_DIR>\<BaseSlug>_作業指引.md`
