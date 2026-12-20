@@ -874,6 +874,13 @@ def main():
     p_plt.add_argument("--output", "-o", help="Output HTML path (default: <first_csv_stem>.html)")
     p_plt.add_argument("--title", "-t", help="Custom report title")
 
+    p_live = sub.add_parser("live-monitor", help="Launch localhost Task-Manager-style real-time browser dashboard")
+    p_live.add_argument("--port", "-p", type=int, default=8765, help="Localhost port (default: 8765)")
+    p_live.add_argument("--interval", "-i", type=float, default=1.0, help="Refresh interval in seconds (default: 1.0)")
+    p_live.add_argument("--record", "-r", help="Auto-start CSV recording to this path")
+    p_live.add_argument("--out-dir", help="Default directory for UI one-click CSV recordings")
+    p_live.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
+
     args = parser.parse_args()
     if args.subcommand == "info":
         info = get_video_info(args.source)
@@ -939,6 +946,18 @@ def main():
             sys.path.insert(0, script_dir)
         from plot_telemetry import render_telemetry_html
         render_telemetry_html(args.csv_files, args.output, args.title)
+    elif args.subcommand == "live-monitor":
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        from live_monitor import run_live_monitor
+        run_live_monitor(
+            port=args.port,
+            interval=args.interval,
+            record_csv=args.record,
+            open_browser=not args.no_browser,
+            out_dir=args.out_dir,
+        )
 
 
 if __name__ == "__main__":

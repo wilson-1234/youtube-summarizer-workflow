@@ -93,6 +93,11 @@ chmod +x install.sh
 
    # 5. （選用）手動繪製單一或多組系統監控 CSV 互動式對照折線圖
    python skills/youtube-summarizer/scripts/plot_telemetry.py "base_系統監控.csv" "turbo_系統監控.csv" -o "效能對照報告.html"
+
+   # 6. （選用）啟動仿工作管理員瀏覽器即時硬體監控儀表板（僅綁定 127.0.0.1，支援多核心 CPU / GPU 溫度功耗 / 一鍵錄製 CSV）
+   python skills/youtube-summarizer/scripts/live_monitor.py
+   # 或透過 summarize_video.py 啟動：
+   python skills/youtube-summarizer/scripts/summarize_video.py live-monitor --port 8765
    ```
 
 ---
@@ -113,6 +118,7 @@ youtube-summarizer-workflow/
     ├── templates/note_template.html  # HTML 模板
     └── scripts/
         ├── summarize_video.py        # 資訊擷取、轉錄、監控 CSV、切章、擷圖、剪輯 CLI
+        ├── live_monitor.py           # 仿工作管理員瀏覽器即時硬體監控儀表板（127.0.0.1 + SSE）
         ├── plot_telemetry.py         # 系統監控 CSV ➔ 互動式 HTML 折線圖繪圖工具
         └── render_deliverables.py    # HTML / PDF 產出渲染器
 ```
