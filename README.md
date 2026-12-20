@@ -5,7 +5,7 @@
 ## ✨ 工作流特色
 
 - **零暫存 WAV 直讀轉錄**：透過 `faster-whisper`（支援 NVIDIA CUDA `float16` 與 CPU `int8` 自動降級）直接從 `.mp4` 音軌串流分段轉錄，並自動跳過中場休息段。
-- **系統資源與溫度監控 CSV**：執行 `transcribe` 時自動於背景記錄 CPU%、RAM%、GPU%、VRAM 與溫度變化並存為 `*_系統監控.csv`（可用 `--no-monitor` 關閉或 `--monitor-csv` 自訂路徑）。
+- **系統資源與溫度監控 CSV ＋ 互動式折線圖**：執行 `transcribe` 時自動於背景記錄 CPU%、RAM%、GPU%、VRAM 與溫度變化並存為 `*_系統監控.csv`，轉錄結束後自動繪製離線互動式 `*_系統監控.html`（可用 `--no-monitor` / `--no-plot` 關閉，或用 `plot_telemetry.py` 同時匯入多份 CSV 進行跨模型／跨格式效能對照）。
 - **智慧簡報擷取與無損剪輯**：使用 FFmpeg 偵測投影片切換與封面視窗擷取 `.png` 畫格，並可無損剪輯老師示範片段。
 - **結構化去除贅字與防幻覺Loop**：`chapters-text` 自動依影片章節分組、濾除口語贅字與 Whisper 重複迴圈。
 - **分離式標準化產出**：
@@ -90,6 +90,9 @@ chmod +x install.sh
    # 4. 渲染 HTML 筆記與分段逐字稿
    python skills/youtube-summarizer/scripts/render_deliverables.py md "notes.md" -o "notes.html" --badge "課程重點筆記" --title "課程標題" --theme blue
    python skills/youtube-summarizer/scripts/render_deliverables.py transcript "polished.json" -o "transcript.html" --title "分段逐字稿" --srt-name "transcript.srt"
+
+   # 5. （選用）手動繪製單一或多組系統監控 CSV 互動式對照折線圖
+   python skills/youtube-summarizer/scripts/plot_telemetry.py "base_系統監控.csv" "turbo_系統監控.csv" -o "效能對照報告.html"
    ```
 
 ---
@@ -109,6 +112,7 @@ youtube-summarizer-workflow/
     ├── references/architecture.md    # 技術架構說明
     ├── templates/note_template.html  # HTML 模板
     └── scripts/
-        ├── summarize_video.py        # 資訊擷取、轉錄、切章、擷圖、剪輯 CLI
+        ├── summarize_video.py        # 資訊擷取、轉錄、監控 CSV、切章、擷圖、剪輯 CLI
+        ├── plot_telemetry.py         # 系統監控 CSV ➔ 互動式 HTML 折線圖繪圖工具
         └── render_deliverables.py    # HTML / PDF 產出渲染器
 ```

@@ -842,6 +842,7 @@ def main():
     p_tr.add_argument("--monitor-csv", help="Save CPU/GPU/RAM/temp telemetry CSV (default: <srt_stem>_系統監控.csv)")
     p_tr.add_argument("--monitor-interval", type=float, default=2.0, help="Telemetry sampling interval in seconds (default: 2.0)")
     p_tr.add_argument("--no-monitor", action="store_true", help="Disable hardware telemetry CSV logging")
+    p_tr.add_argument("--no-plot", action="store_true", help="Skip auto-generating interactive HTML chart from telemetry CSV")
 
     p_ct = sub.add_parser("chapters-text", help="Group SRT by chapters and remove hallucination loops")
     p_ct.add_argument("srt")
@@ -867,6 +868,11 @@ def main():
     p_pdf = sub.add_parser("pdf", help="Export HTML slides to PDF via headless Chrome/Edge")
     p_pdf.add_argument("html")
     p_pdf.add_argument("--output", "-o", required=True)
+
+    p_plt = sub.add_parser("plot-telemetry", help="Plot one or more *_系統監控.csv files to interactive HTML charts")
+    p_plt.add_argument("csv_files", nargs="+", help="One or more telemetry CSV files")
+    p_plt.add_argument("--output", "-o", help="Output HTML path (default: <first_csv_stem>.html)")
+    p_plt.add_argument("--title", "-t", help="Custom report title")
 
     args = parser.parse_args()
     if args.subcommand == "info":
@@ -908,6 +914,15 @@ def main():
         if csv_path:
             with ResourceMonitor(csv_path, interval=args.monitor_interval):
                 _do_transcribe()
+            if not args.no_plot and os.path.exists(csv_path):
+                try:
+                    script_dir = os.path.dirname(os.path.abspath(__file__))
+                    if script_dir not in sys.path:
+                        sys.path.insert(0, script_dir)
+                    from plot_telemetry import render_telemetry_html
+                    render_telemetry_html([csv_path])
+                except Exception as e:
+                    print(f"Warning: failed to render telemetry HTML chart ({e})")
         else:
             _do_transcribe()
     elif args.subcommand == "chapters-text":
@@ -918,6 +933,12 @@ def main():
         clip_video_lossless(args.video, args.start, args.end, args.output)
     elif args.subcommand == "pdf":
         export_pdf_via_chrome(args.html, args.output)
+    elif args.subcommand == "plot-telemetry":
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        from plot_telemetry import render_telemetry_html
+        render_telemetry_html(args.csv_files, args.output, args.title)
 
 
 if __name__ == "__main__":
