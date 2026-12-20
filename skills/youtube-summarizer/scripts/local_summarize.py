@@ -310,6 +310,10 @@ def main():
     pn.add_argument("--chunk-chars", type=int, default=3000, help="每段送進模型的最大字數")
     pn.add_argument("--audit", help="隱私稽核紀錄 .json（預設：<輸出檔>_隱私稽核.json）")
     pn.add_argument("--keep-partials", action="store_true", help="另存各段摘要")
+    pn.add_argument("--monitor-csv", help="系統監控紀錄 .csv（預設：<輸出檔>_系統監控.csv）")
+    pn.add_argument("--monitor-interval", type=float, default=2.0, help="系統監控採樣間隔秒數（預設 2.0）")
+    pn.add_argument("--no-monitor", action="store_true", help="關閉 CPU/RAM/GPU/溫度監控")
+    pn.add_argument("--no-plot", action="store_true", help="關閉監控 CSV 自動繪製互動式 HTML 折線圖")
     args = p.parse_args()
 
     install_loopback_guard()
@@ -332,8 +336,30 @@ def main():
         llm.model = audit["model"] = models[0]
     args.audit = args.audit or os.path.splitext(args.output)[0] + "_隱私稽核.json"
     audit.update({"input": os.path.abspath(args.input), "input_sha256": sha256_file(args.input)})
+
+    csv_path = None
+    if not args.no_monitor:
+        csv_path = args.monitor_csv or (os.path.splitext(os.path.abspath(args.output))[0] + "_系統監控.csv")
+
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+
     try:
-        cmd_notes(args, llm, audit)
+        if csv_path:
+            from summarize_video import ResourceMonitor
+            with ResourceMonitor(csv_path, interval=args.monitor_interval):
+                cmd_notes(args, llm, audit)
+            audit["telemetry_csv"] = os.path.abspath(csv_path)
+            if not args.no_plot and os.path.exists(csv_path):
+                try:
+                    from plot_telemetry import render_telemetry_html
+                    html_path = render_telemetry_html([csv_path])
+                    audit["telemetry_html"] = html_path
+                except Exception as pe:
+                    print(f"警告：無法產生監控折線圖 HTML（{pe}）")
+        else:
+            cmd_notes(args, llm, audit)
         audit["status"] = "ok"
     except Exception as e:
         audit["status"] = f"error: {e}"
